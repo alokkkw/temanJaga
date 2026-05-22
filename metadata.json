@@ -1,0 +1,6 @@
+{
+  "name": "TemanJaga",
+  "description": "Pendamping digital berbasis AI untuk membantu masyarakat memahami teknologi sehari-hari serta menjaga dirinya dari penipuan digital dengan aman.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,103 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Connection test rule
+    match /test/connection {
+      allow read: if true;
+    }
+
+    // --- Helpers ---
+    function isSignedIn() { return request.auth != null; }
+    function isOwner(userId) { return isSignedIn() && request.auth.uid == userId; }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+
+    // --- User Validation ---
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt'])
+        && data.uid is string
+        && data.displayName is string && data.displayName.size() <= 100
+        && data.email is string && data.email.size() <= 100
+        && data.createdAt is timestamp
+        && data.uid == request.auth.uid;
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn();
+      allow list: if isSignedIn(); // In mobile apps we often search for family by email
+      allow create: if isOwner(userId) && isValidUser(incoming());
+      allow update: if isOwner(userId) && isValidUser(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'familyRole']);
+    }
+
+    // --- CheckResult Validation ---
+    function isValidCheckResult(data) {
+      return data.keys().hasAll(['userId', 'input', 'inputType', 'status', 'summary', 'timestamp'])
+        && data.userId == request.auth.uid
+        && data.input is string && data.input.size() <= 50000
+        && data.inputType in ['text', 'image', 'link']
+        && data.status in ['safe', 'warning', 'danger']
+        && data.timestamp == request.time;
+    }
+
+    match /checkResults/{resultId} {
+      allow get: if isSignedIn() && (isOwner(existing().userId) || isMemberOfFamily(existing().userId));
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() && isValidCheckResult(incoming());
+      allow delete: if isOwner(existing().userId);
+    }
+
+    // --- FamilyConnection Validation ---
+    function isValidConnection(data) {
+      return data.keys().hasAll(['fromId', 'toId', 'status', 'timestamp'])
+        && data.fromId == request.auth.uid
+        && data.status == 'pending'
+        && data.timestamp == request.time;
+    }
+
+    match /familyConnections/{connectionId} {
+      allow get: if isSignedIn() && (isOwner(existing().fromId) || isOwner(existing().toId));
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() && isValidConnection(incoming());
+      allow update: if isSignedIn() && (isOwner(existing().toId))
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+        && incoming().status == 'accepted';
+      allow delete: if isSignedIn() && (isOwner(existing().fromId) || isOwner(existing().toId));
+    }
+    
+    // --- HelpRequest Validation ---
+    function isValidHelpRequest(data) {
+      return data.keys().hasAll(['elderId', 'elderName', 'checkResultId', 'status', 'riskLevel', 'timestamp'])
+        && data.elderId == request.auth.uid
+        && data.status == 'alerted'
+        && data.riskLevel in ['warning', 'danger']
+        && data.timestamp == request.time;
+    }
+
+    match /helpRequests/{requestId} {
+      allow get: if isSignedIn() && (isOwner(existing().elderId) || isMemberOfFamily(existing().elderId));
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() && isValidHelpRequest(incoming());
+      allow update: if isSignedIn() && isMemberOfFamily(existing().elderId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+        && incoming().status in ['assisting', 'resolved'];
+      allow delete: if isOwner(existing().elderId);
+    }
+
+    // Helper for family shared access
+    function isMemberOfFamily(userId) {
+      // Logic: User A and User B have an 'accepted' connection
+      // We check if a connection document exists where either A is from and B is to, or vice versa
+      // To keep rules cheap, we assume the app creates connection IDs in a sorted way or we use a more general exist query
+      return exists(/databases/$(database)/documents/familyConnections/$(request.auth.uid + '_' + userId)) 
+        || exists(/databases/$(database)/documents/familyConnections/$(userId + '_' + request.auth.uid));
+    }
+  }
+}

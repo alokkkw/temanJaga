@@ -1,0 +1,78 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile information",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "familyRole": { "type": "string", "enum": ["Elder", "Guardian"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email"]
+    },
+    "CheckResult": {
+      "title": "CheckResult",
+      "description": "Result of a message check",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "input": { "type": "string" },
+        "inputType": { "type": "string", "enum": ["text", "image", "link"] },
+        "status": { "type": "string", "enum": ["safe", "warning", "danger"] },
+        "summary": { "type": "string" },
+        "analysis": { "type": "string" },
+        "simplifiedLanguage": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "input", "inputType", "status", "summary", "timestamp"]
+    },
+    "FamilyConnection": {
+      "title": "FamilyConnection",
+      "description": "Connection between family members",
+      "type": "object",
+      "properties": {
+        "fromId": { "type": "string" },
+        "toId": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "accepted"] },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fromId", "toId", "status", "timestamp"]
+    },
+    "HelpRequest": {
+      "title": "HelpRequest",
+      "description": "A notification/request for help triggered by AI or User",
+      "type": "object",
+      "properties": {
+        "elderId": { "type": "string" },
+        "elderName": { "type": "string" },
+        "checkResultId": { "type": "string" },
+        "status": { "type": "string", "enum": ["alerted", "assisting", "resolved"] },
+        "riskLevel": { "type": "string", "enum": ["warning", "danger"] },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["elderId", "elderName", "checkResultId", "status", "riskLevel", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "Collection of user profiles"
+    },
+    "/checkResults/{resultId}": {
+      "schema": "CheckResult",
+      "description": "History of AI analyses"
+    },
+    "/familyConnections/{connectionId}": {
+      "schema": "FamilyConnection",
+      "description": "Connections between family members"
+    },
+    "/helpRequests/{requestId}": {
+      "schema": "HelpRequest",
+      "description": "Real-time help alerts for family"
+    }
+  }
+}
